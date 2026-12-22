@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Геодезия: полевая практика</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,"Segoe UI",sans-serif;background:#071a33 linear-gradient(#ffffff0a 1px,transparent 1px) 0 0/32px 32px;background-image:linear-gradient(#5cc8ff12 1px,transparent 1px),linear-gradient(90deg,#5cc8ff12 1px,transparent 1px);color:#eaf6ff;min-height:100vh;padding:calc(12px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));line-height:1.45}
+#app{max-width:520px;margin:auto;animation:in .25s}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+h1{font-size:30px;margin:8px 0}h2{font-size:20px;margin:10px 0}
+.center{text-align:center}
+.card{background:#0e2a4d;border:1px solid #24507f;border-radius:14px;padding:14px;margin:10px 0}
+button{font-family:inherit;font-size:17px;font-weight:600;width:100%;min-height:50px;padding:10px;margin:5px 0;border-radius:12px;border:1px solid #3b77ad;background:#143961;color:#eaf6ff;cursor:pointer;touch-action:manipulation;transition:transform .12s,background .2s}
+button:hover:enabled{background:#1c4b7d}button:active:enabled{transform:scale(.96)}
+button:disabled{cursor:default;opacity:.8}
+.main{background:#5cc8ff;border-color:#5cc8ff;color:#05203d}.main:hover:enabled{background:#8ad8ff}
+.ok{background:#178a57!important;border-color:#4be09a}.no{background:#a83246!important;border-color:#ff8294}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hud{display:flex;justify-content:space-between;font-weight:600;font-variant-numeric:tabular-nums}
+.bar{height:7px;background:#143961;border-radius:5px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;width:100%;background:#5cc8ff}
+svg{display:block;width:100%;height:auto;max-height:230px}
+svg text{fill:#eaf6ff;font-size:13px;font-family:inherit}
+.pt{cursor:pointer}
+.hint{color:#ffd978;margin:8px 0}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+"use strict";
+var app=document.getElementById("app"),score,level,qn,right,left,timer,task,done,hinted;
+function rnd(a,b){return a+Math.floor(Math.random()*(b-a+1))}
+function pick(a){return a[rnd(0,a.length-1)]}
+function mix(a){for(var i=a.length-1;i>0;i--){var j=rnd(0,i),t=a[i];a[i]=a[j];a[j]=t}return a}
+function svg(s,h){return '<svg viewBox="0 0 320 '+(h||170)+'">'+s+'</svg>'}
+function ln(x1,y1,x2,y2,c,w){return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+(c||"#5cc8ff")+'" stroke-width="'+(w||2)+'"/>'}
+function tx(x,y,s){return '<text x="'+x+'" y="'+y+'" text-anchor="middle">'+s+'</text>'}
+function dot(x,y,n){return '<circle cx="'+x+'" cy="'+y+'" r="5" fill="#ffd978"/>'+tx(x,y-10,n)}
+function tripod(x){return ln(x,95,x-25,150,"#d5a35b",4)+ln(x,95,x+25,150,"#d5a35b",4)+ln(x,95,x,155,"#d5a35b",4)}
+var ART={
+total:function(x){return tripod(x)+'<rect x="'+(x-22)+'" y="45" width="44" height="50" rx="8" fill="#f2b632"/><rect x="'+(x-12)+'" y="76" width="24" height="12" fill="#05203d"/><circle cx="'+x+'" cy="61" r="11" fill="#05203d" stroke="#fff" stroke-width="3"/><path d="M'+(x-18)+' 45v-12h36v12" fill="none" stroke="#f2b632" stroke-width="5"/>'},
+level:function(x){return tripod(x)+'<rect x="'+(x-30)+'" y="65" width="58" height="24" rx="8" fill="#5cc8ff"/><rect x="'+(x+26)+'" y="69" width="12" height="16" fill="#fff"/><rect x="'+(x-10)+'" y="88" width="20" height="9" fill="#eaf6ff"/><circle cx="'+x+'" cy="65" r="6" fill="#b6f27a"/>'},
+gps:function(x){return ln(x,60,x,150,"#eaf6ff",5)+tripod(x)+'<path d="M'+(x-28)+' 55q28-34 56 0z" fill="#eaf6ff"/><rect x="'+(x-28)+'" y="55" width="56" height="9" rx="4" fill="#5cc8ff"/><path d="M'+(x-30)+' 25q30-24 60 0M'+(x-18)+' 33q18-14 36 0" fill="none" stroke="#5cc8ff" stroke-width="3"/>'},
+map:function(x){return '<path d="M'+(x-45)+' 45l30-10 30 10 30-10v100l-30 10-30-10-30 10z" fill="#dcefd9"/><path d="M'+(x-40)+' 110q30-55 80-30M'+(x-35)+' 130q35-45 75-25" fill="none" stroke="#a7743b" stroke-width="2"/>'+dot(x+10,70,"")}
+};
+function grid(){var s="",i;for(i=0;i<=320;i+=32)s+=ln(i,0,i,170,"#24507f",1);for(i=10;i<170;i+=32)s+=ln(0,i,320,i,"#24507f",1);return s}
+function line2(a,b,label){return svg(grid()+ln(60,135,260,45)+dot(60,135,a)+dot(260,45,b)+tx(160,115,label))}
+function staff(x,v,n){var s='<rect x="'+x+'" y="25" width="14" height="115" fill="#fff"/>';for(var y=30;y<140;y+=14)s+='<rect x="'+x+'" y="'+y+'" width="7" height="7" fill="#d64052"/>';return s+tx(x+7,18,v)+tx(x+7,160,n)}
+function level2(a,b){return svg(ART.level(160)+ln(45,70,275,70,"#b6f27a",1)+staff(35,a,"A")+staff(271,b,"B"))}
+/* Задача: q вопрос, a ответ, w неверные варианты, h подсказка, e решение, p рисунок */
+function t(p,q,a,w,h,e){return{p:p,q:q,a:a,w:w,h:h,e:e}}
+function f(n){return n.toFixed(3)+" м"}
+function xy(x,y){return "X = "+x+"; Y = "+y}
+function dm(m){m=((m%21600)+21600)%21600;return Math.floor(m/60)+"° "+("0"+m%60).slice(-2)+"′"}
+
+var LEVELS=[
+{name:"Расстояния",art:"total",info:"Тахеометр готов. Найдите расстояния между точками. В геодезии ось X направлена на север, Y на восток.",make:function(){
+var k=pick([[30,40,50],[60,80,100],[50,120,130],[80,150,170],[90,120,150]]),x=rnd(1,9)*100,y=rnd(1,9)*100;
+var top=rnd(1500,2200),n=rnd(250,900),D=n/10;
+var S=rnd(6,20)*10;
+return[
+t(line2("A","B","d = ?"),"A("+x+"; "+y+"), B("+(x+k[0])+"; "+(y+k[1])+"). Найдите расстояние AB, м.",k[2]+" м",[(k[0]+k[1])+" м",(k[1]-k[0])+" м",(k[2]+10)+" м"],"d = √(ΔX² + ΔY²)","√("+k[0]+"² + "+k[1]+"²) = "+k[2]+" м"),
+t(svg(ART.level(70)+staff(260,"рейка","")),"Нитяный дальномер, K = 100. Верхняя нить "+top+" мм, нижняя "+(top-n)+" мм. Визирный луч горизонтален. Расстояние?",D+" м",[n+" м",(D/2)+" м",(top/10)+" м"],"D = K × (разность отсчётов по дальномерным нитям)","100 × "+n+" мм = "+D+" м"),
+t(svg(ART.total(60)+ln(60,61,270,20)+ln(60,61,270,61,"#ffd978")+ln(270,20,270,61,"#eaf6ff",1)+tx(160,30,"S = "+S+" м")+tx(120,54,"60°")),"Наклонное расстояние S = "+S+" м, угол наклона 60°. Найдите горизонтальное проложение.",(S/2)+" м",[(S*.866).toFixed(1)+" м",S+" м",(S*2)+" м"],"d = S × cos ν; cos 60° = 0,5",S+" × 0,5 = "+S/2+" м")]}},
+{name:"Нивелирование",art:"level",info:"Нивелир установлен между рейками. Отсчёт a берут по задней рейке (точка A), b по передней (точка B).",make:function(){
+var H=rnd(100000,200000)/1000,a=rnd(1500,2500),b=rnd(500,1400),a2=rnd(800,1400),b2=rnd(1600,2600),d=(a-b)/1000,H2=rnd(120,180),gi=(H2*1000+a2)/1000;
+return[
+t(level2(a,b),"a = "+a+" мм, b = "+b+" мм. Найдите превышение h точки B над A.",f(d),[f(-d),f((a+b)/1000),f(d+.1)],"h = a − b",a+" − "+b+" = "+(a-b)+" мм"),
+t(level2(a,b),"Отметка A = "+f(H)+", a = "+a+" мм, b = "+b+" мм. Найдите отметку B.",f(H+d),[f(H-d),f(H+a/1000),f(H+b/1000)],"H_B = H_A + a − b",f(H)+" + ("+f(d)+") = "+f(H+d)),
+t(level2(a2,b2),"Отметка A = "+f(H2)+", a = "+a2+" мм. Горизонт прибора ГП = H_A + a. На точке B отсчёт "+b2+" мм. Отметка B?",f(gi-b2/1000),[f(gi),f(gi+b2/1000),f(H2+(b2-a2)/1000)],"H_B = ГП − b",f(gi)+" − "+f(b2/1000)+" = "+f(gi-b2/1000))]}},
+{name:"Координаты",art:"gps",info:"GPS-приёмник поймал спутники. Определите координаты и направления.",make:function(){
+var x=rnd(1,4),y=x+rnd(1,3),X=rnd(2,8)*100,Y=rnd(2,8)*100,g="",i;
+for(i=0;i<=7;i++)g+=ln(30+i*40,15,30+i*40,145,"#3b77ad",1)+tx(30+i*40,162,i*100);
+for(i=0;i<=4;i++)g+=ln(30,145-i*32,310,145-i*32,"#3b77ad",1)+tx(13,149-i*32,i*100);
+var q=pick([[-50,50,135,"ЮВ"],[-50,-50,225,"ЮЗ"],[50,-50,315,"СЗ"]]);
+return[
+t(svg(g+dot(30+y*40,145-x*32,"P")+tx(14,12,"X")+tx(314,162,"Y")),"Определите координаты точки P (X по вертикали, Y по горизонтали), м.",xy(x*100,y*100),[xy(y*100,x*100),xy((x+1)*100,y*100),xy(x*100,(y+1)*100)],"Сначала X (на север, вверх), затем Y (на восток, вправо).",xy(x*100,y*100)),
+t(line2("A","P","α = 30°, d = 100 м"),"Прямая геодезическая задача. A("+X+"; "+Y+"), дирекционный угол 30°, d = 100 м. Найдите P.",xy((X+86.6).toFixed(1),Y+50),[xy(X+50,(Y+86.6).toFixed(1)),xy((X-86.6).toFixed(1),Y-50),xy(X+100,Y+30)],"X = X_A + d·cos α; Y = Y_A + d·sin α; cos 30° = 0,866","ΔX = +86,6 м, ΔY = +50 м"),
+t(svg(grid()+ART.map(160)),"Обратная задача: ΔX = "+q[0]+" м, ΔY = "+q[1]+" м. Чему равен дирекционный угол?",q[2]+"°",[45,135,225,315].filter(function(v){return v!==q[2]}).map(function(v){return v+"°"}),"Дирекционный угол считают от севера по часовой стрелке. Определите четверть по знакам.","Четверть "+q[3]+", румб 45°, угол "+q[2]+"°")]}},
+{name:"Углы",art:"total",info:"Измерьте углы тахеометром. Помните: в 1° ровно 60 минут.",make:function(){
+var a=rnd(600,9000),beta=rnd(1800,8400),b=a+beta,A=rnd(2400,4200),B=rnd(2400,4200),C=10800-A-B,e=pick([-3,-2,2,3]),sum=21600+e;
+var ang=svg(ART.total(160)+ln(160,61,45,20)+ln(160,61,285,25)+dot(45,20,"A")+dot(285,25,"B")+tx(160,28,"β"));
+return[
+t(ang,"Отсчёт по лимбу на A: "+dm(a)+", на B: "+dm(b)+". Найдите правый по ходу часовой стрелки угол β от A к B.",dm(beta),[dm(a+b),dm(beta+60),dm(21600-beta)],"β = отсчёт на B − отсчёт на A",dm(b)+" − "+dm(a)+" = "+dm(beta)),
+t(svg(ln(40,145,290,145)+ln(40,145,190,25)+ln(190,25,290,145)+tx(78,138,"A")+tx(255,138,"B")+tx(189,55,"C")),"В треугольнике A = "+dm(A)+", B = "+dm(B)+". Найдите угол C.",dm(C),[dm(21600-A-B),dm(C+60),dm(C-40)],"Сумма углов треугольника равна 180°.","180° − A − B = "+dm(C)),
+t(svg('<path d="M60 40L250 25L285 140L40 130Z" fill="#14396188" stroke="#5cc8ff" stroke-width="2"/>'),"Замкнутый ход из 4 вершин. Сумма измеренных внутренних углов "+dm(sum)+". Угловая невязка f?",(e>0?"+":"")+e+"′",[(e>0?"":"+")+(-e)+"′",(e>0?"+":"")+(e*4)+"′","0′"],"f = Σ измеренных − 180°·(n − 2)",dm(sum)+" − 360° = "+e+"′")]}},
+{name:"Съёмка местности",art:"map",info:"Финал: снимите участок. На первом задании нажимайте точки прямо на плане.",make:function(){
+var W=rnd(4,9)*10,L=rnd(3,8)*10,h=rnd(12,18)*10;
+var plan='<rect width="320" height="170" fill="#123b36"/>'+ln(0,150,320,140,"#999",12)+'<rect x="90" y="45" width="120" height="70" fill="#c9744b"/>'+tx(150,85,"Здание")+'<circle cx="270" cy="60" r="18" fill="#3fae5a"/>';
+var pts=[[90,45,1],[210,45,1],[210,115,1],[90,115,1],[150,45,0],[270,60,0],[40,145,0],[55,50,0]];
+pts.forEach(function(p){plan+='<g class="pt" data-ok="'+p[2]+'"><circle cx="'+p[0]+'" cy="'+p[1]+'" r="17" fill="transparent"/><circle cx="'+p[0]+'" cy="'+p[1]+'" r="7" fill="#ffd978" stroke="#05203d" stroke-width="2"/></g>'});
+var tap=t(svg(plan),"Снимите контур прямоугольного здания: нажмите 4 характерные точки (углы).","",null,"Контур прямоугольника задают его вершины.","Снимают все 4 угла здания.");
+return[tap,
+t(svg('<g fill="none" stroke="#d5a35b" stroke-width="2"><ellipse cx="160" cy="85" rx="150" ry="75"/><ellipse cx="160" cy="85" rx="105" ry="52"/><ellipse cx="160" cy="85" rx="55" ry="28"/></g>'+tx(160,15,h)+tx(160,38,h+5)+dot(160,85,"K")),"Горизонтали проведены через 5 м: внешняя "+h+" м, средняя "+(h+5)+" м, внутрь склон поднимается. Точка K внутри малой горизонтали. Какая возможна отметка K?",(h+12)+" м",[(h-2)+" м",(h+3)+" м",(h+7)+" м"],"Сначала определите отметку внутренней горизонтали.","Внутренняя горизонталь "+(h+10)+" м, значит K выше неё."),
+t(svg('<rect x="55" y="35" width="210" height="100" fill="#5cc8ff33" stroke="#5cc8ff" stroke-width="2"/>'+tx(160,28,W+" м")+tx(290,90,L+" м")),"По результатам съёмки участок прямоугольный: "+W+" × "+L+" м. Найдите площадь в гектарах.",(W*L/10000)+" га",[(W*L/1000)+" га",(W*L/100)+" га",(2*(W+L)/10000)+" га"],"1 га = 10 000 м²",W+" × "+L+" = "+W*L+" м² = "+W*L/10000+" га")]}}
+];
+
+function show(h){clearInterval(timer);app.innerHTML=h;app.style.animation="none";void app.offsetWidth;app.style.animation="";window.scrollTo(0,0)}
+function on(id,fn){document.getElementById(id).onclick=fn}
+function menu(){
+show('<div class="center"><h1>Геодезия:<br>полевая практика</h1><p>Станьте начинающим геодезистом и пройдите 5 заданий.</p></div><div class="card">'+svg(ART.total(45)+ART.level(120)+ART.gps(195)+ART.map(272)+tx(45,168,"Тахеометр")+tx(120,168,"Нивелир")+tx(195,168,"GPS")+tx(272,168,"Карта"),175)+'</div><button class="main" id="go">Начать игру</button><p class="center">15 задач, 60 секунд на каждую. Верный ответ: 100 очков и бонус за время. Подсказка: −30.</p>');
+on("go",function(){score=0;level=0;right=0;intro()})}
+function intro(){
+var l=LEVELS[level];
+show('<h2>Уровень '+(level+1)+' из 5. '+l.name+'</h2><div class="card">'+svg(ART[l.art](160))+'<p>'+l.info+'</p></div><button class="main" id="go">Приступить</button>');
+on("go",function(){l.tasks=l.make();qn=0;ask()})}
+function ask(){
+task=LEVELS[level].tasks[qn];done=false;hinted=false;
+var opts=task.w?mix([task.a].concat(task.w)):[];
+show('<div class="hud"><span>Ур. '+(level+1)+', задача '+(qn+1)+'/3</span><span id="time"></span><span id="score">★ '+score+'</span></div><div class="bar"><i id="bar"></i></div><div class="card">'+task.p+'<p>'+task.q+'</p></div><div class="grid" id="opts"></div><button id="hint">💡 Подсказка (−30)</button><div id="out" aria-live="polite"></div>');
+var box=document.getElementById("opts");
+opts.forEach(function(o){var b=document.createElement("button");b.textContent=o;if(o===task.a)b.dataset.a=1;b.onclick=function(){if(done)return;var ok=o===task.a;if(!ok)b.className="no";finish(ok)};box.appendChild(b)});
+var found=0;
+if(!task.w)app.querySelectorAll(".pt").forEach(function(g){var hit=false;g.onclick=function(){if(done||hit)return;hit=true;var ok=g.getAttribute("data-ok")==="1";g.lastChild.setAttribute("fill",ok?"#4be09a":"#ff5a70");if(!ok)finish(false);else if(++found===4)finish(true)}});
+on("hint",function(){if(done||hinted)return;hinted=true;this.disabled=true;document.getElementById("out").innerHTML='<p class="hint">'+task.h+'</p>'});
+var end=Date.now()+60000;
+function tick(){var ms=end-Date.now();left=Math.max(0,Math.ceil(ms/1000));document.getElementById("time").textContent="⏱ "+left+" с";document.getElementById("bar").style.width=Math.max(0,ms/600)+"%";if(ms<=0)finish(false,true)}
+tick();timer=setInterval(tick,250)}
+function finish(ok,late){
+if(done)return;done=true;clearInterval(timer);
+var p=0;if(ok){p=100+left-(hinted?30:0);score+=p;right++}
+app.querySelectorAll("#opts button").forEach(function(b){b.disabled=true;if(b.dataset.a)b.className="ok"});
+document.getElementById("hint").style.display="none";
+document.getElementById("score").textContent="★ "+score;
+var out=document.getElementById("out");
+out.innerHTML='<div class="card"><h2>'+(ok?"✅ Верно! +"+p:late?"⏱ Время вышло":"❌ Неверно")+'</h2><p>'+task.e+'</p></div><button class="main" id="next">Дальше</button>';
+on("next",function(){if(++qn<3)ask();else if(++level<5){show('<div class="center card"><h2>Уровень пройден!</h2><p>Очки: '+score+'</p></div><button class="main" id="go">Следующий уровень</button>');on("go",intro)}else win()});
+out.scrollIntoView({behavior:"smooth",block:"nearest"})}
+function win(){
+var rank=right>=13?"Главный геодезист":right>=9?"Инженер-геодезист":"Практикант: стоит повторить тему";
+show('<div class="center"><h1>🏆 Победа!</h1><p>Все 5 уровней пройдены.</p><div class="card">'+svg(ART.total(80)+ART.gps(240))+'<h2>'+score+' очков</h2><p>Верных ответов: '+right+' из 15<br>Звание: '+rank+'</p></div></div><button class="main" id="go">Играть снова</button><button id="m">В меню</button>');
+on("go",function(){score=0;level=0;right=0;intro()});on("m",menu)}
+menu();
+</script>
+</body>
+</html>
